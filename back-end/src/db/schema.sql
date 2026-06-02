@@ -11,6 +11,19 @@ CREATE TABLE IF NOT EXISTS tenants (
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS payments (
+  id SERIAL PRIMARY KEY,
+  tenant_id INTEGER REFERENCES tenants(id) ON DELETE CASCADE,
+  order_id VARCHAR(100) UNIQUE NOT NULL,
+  amount NUMERIC(12, 2) NOT NULL,
+  plan_name VARCHAR(50),
+  transaction_status VARCHAR(30) DEFAULT 'pending',
+  snap_token VARCHAR(255),
+  payment_type VARCHAR(50),
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
 CREATE TABLE IF NOT EXISTS users (
   id SERIAL PRIMARY KEY,
   tenant_id INTEGER REFERENCES tenants(id) ON DELETE SET NULL,
