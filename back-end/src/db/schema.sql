@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS tenants (
   profile_image_url TEXT,
   business_type VARCHAR(80) DEFAULT 'Retail',
   status VARCHAR(30) DEFAULT 'active',
+  plan VARCHAR(20) DEFAULT 'free',
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
