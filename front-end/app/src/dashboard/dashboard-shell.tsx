@@ -123,7 +123,8 @@ export function DashboardShell({ role, view = "dashboard", action }: { role: Das
     setIsProcessingPayment(true);
     
     try {
-      const res = await fetch("http://localhost:5000/api/payments/checkout", {
+      const baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:5000/api";
+      const res = await fetch(`${baseUrl}/payments/checkout`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -147,7 +148,8 @@ export function DashboardShell({ role, view = "dashboard", action }: { role: Das
             onSuccess: async function (result: any) {
               try {
                 // Tanya backend untuk sinkronisasi natural
-                const verifyRes = await fetch("http://localhost:5000/api/payments/verify", {
+                const baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:5000/api";
+                const verifyRes = await fetch(`${baseUrl}/payments/verify`, {
                   method: "POST",
                   headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("stockcerdas_token")}` },
                   body: JSON.stringify({ order_id: result.order_id })
