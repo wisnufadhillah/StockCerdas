@@ -91,13 +91,6 @@ async function register(req, res) {
       [tenantResult.rows[0].id, fullName, email, password]
     );
 
-    // Create default store using business name
-    await client.query(
-      `INSERT INTO stores (tenant_id, store_name, location, status)
-       VALUES ($1, $2, 'Pusat', 'active')`,
-      [tenantResult.rows[0].id, businessName]
-    );
-
     await client.query("COMMIT");
 
     const user = userResult.rows[0];
