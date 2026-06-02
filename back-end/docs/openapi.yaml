@@ -424,5 +424,59 @@ paths:
                   data:
                     type: array
                     items:
-                      type: string
-                      example: Imported
+  /payments/checkout:
+    post:
+      summary: Membuat Token Transaksi Pembayaran (Snap)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                tenant_id:
+                  type: integer
+                  example: 1
+                plan_name:
+                  type: string
+                  example: Pro
+                amount:
+                  type: integer
+                  example: 150000
+                email:
+                  type: string
+                  example: user@stockcerdas.com
+                name:
+                  type: string
+                  example: Budi
+      responses:
+        '200':
+          description: Berhasil membuat token
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  data:
+                    type: object
+                    properties:
+                      token:
+                        type: string
+                        example: "55f5ccf5-XXXX-XXXX-XXXX-XXXXXXXX"
+                      redirect_url:
+                        type: string
+  /payments/webhook:
+    post:
+      summary: Webhook Notifikasi dari Server Midtrans (M2M)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Webhook berhasil diproses

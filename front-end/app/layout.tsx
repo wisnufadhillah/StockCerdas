@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import Script from "next/script";
+import { Toaster } from "sonner";
 import "./globals.css";
 
 /* eslint-disable @next/next/no-page-custom-font */
@@ -24,7 +26,15 @@ export default function RootLayout({
           rel="stylesheet"
         />
       </head>
-      <body className="plus-jakarta-sans min-h-full flex flex-col">{children}</body>
+      <body className="plus-jakarta-sans min-h-full flex flex-col">
+        {children}
+        <Script
+          src="https://app.sandbox.midtrans.com/snap/snap.js"
+          data-client-key={process.env.NEXT_PUBLIC_MIDTRANS_CLIENT_KEY || "SB-Mid-client-YOUR_CLIENT_KEY"}
+          strategy="beforeInteractive"
+        />
+        <Toaster richColors position="top-center" />
+      </body>
     </html>
   );
 }

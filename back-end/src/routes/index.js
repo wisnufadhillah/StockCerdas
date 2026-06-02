@@ -8,6 +8,7 @@ const storesRoutes = require("./stores-routes");
 const importRoutes = require("./import-routes");
 const { authRoutes } = require("./auth-routes");
 const categoriesRoutes = require("./categories-routes");
+const { paymentRoutes } = require("./payment-routes");
 
 const router = express.Router();
 
@@ -28,5 +29,6 @@ router.use("/stores", storesRoutes);
 router.use("/import", importRoutes);
 router.use("/auth", authRoutes);
 router.use("/categories", categoriesRoutes);
+router.use("/payments", paymentRoutes);
 
 module.exports = { apiRoutes: router };
