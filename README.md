@@ -168,15 +168,7 @@ Untuk menjalankan StockCerdas di komputer Anda, Anda perlu menyalakan ketiga lay
 ### Langkah 4: Mulai Menggunakan Aplikasi
 
 Buka browser Anda dan akses `http://localhost:3000`.
-Anda dapat login menggunakan kredensial _default_ yang telah di-_seed_ ke dalam database:
-
-**Akun Super Admin:**
-
-- **Email:** `superadmin@gmail.com`
-- **Password:** `admin`
-
-_(Anda bisa mendaftarkan akun UMKM/User Admin baru melalui dashboard Super Admin atau melalui halaman registrasi)_.
-
+Silakan lakukan registrasi akun baru melalui halaman **Daftar Gratis** untuk mulai mengelola UMKM/toko Anda sendiri.
 ---
 
 ## 📝 Lisensi
