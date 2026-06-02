@@ -9,6 +9,8 @@ import { SessionProfile } from "@/dashboard/session-profile";
 import { downloadReportCsv } from "@/dashboard/report-export";
 import { saveSession } from "@/auth/session";
 import * as api from "@/lib/api";
+import { toast } from "sonner"; // Assuming sonner is used, if not we'll just alert
+
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -102,6 +104,8 @@ export function DashboardShell({ role, view = "dashboard", action }: { role: Das
   const [shellPlan, setShellPlan] = useState<string>("free");
   const [showUpgradePrompt, setShowUpgradePrompt] = useState(false);
   const [showPaymentConfirm, setShowPaymentConfirm] = useState(false);
+  const [sessionData, setSessionData] = useState<any>(null);
+  const [isProcessingPayment, setIsProcessingPayment] = useState(false);
 
   useEffect(() => {
     const sessionStr = localStorage.getItem("stockcerdas_session");
@@ -109,9 +113,88 @@ export function DashboardShell({ role, view = "dashboard", action }: { role: Das
 
     try {
       const session = JSON.parse(sessionStr);
+      setSessionData(session);
       if (session.plan) setShellPlan(session.plan);
     } catch (e) {}
   }, []);
+
+  const handleConfirmPayment = async () => {
+    if (!sessionData) return;
+    setIsProcessingPayment(true);
+    
+    try {
+      const res = await fetch("http://localhost:5000/api/payments/checkout", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${localStorage.getItem("stockcerdas_token")}`
+        },
+        body: JSON.stringify({
+          tenant_id: sessionData.tenant_id,
+          plan_name: "pro",
+          amount: 150000,
+          email: sessionData.email,
+          name: sessionData.name
+        })
+      });
+      const data = await res.json();
+      
+      if (data.status === "success" && data.data.token) {
+        // @ts-ignore
+        if (window.snap) {
+          // @ts-ignore
+          window.snap.pay(data.data.token, {
+            onSuccess: async function (result: any) {
+              try {
+                // Tanya backend untuk sinkronisasi natural
+                const verifyRes = await fetch("http://localhost:5000/api/payments/verify", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("stockcerdas_token")}` },
+                  body: JSON.stringify({ order_id: result.order_id })
+                });
+                const verifyData = await verifyRes.json();
+
+                if (verifyData.status === "success") {
+                  toast.success("Pembayaran berhasil! Paket Pro telah aktif.");
+                  setShowUpgradePrompt(false);
+                  setShowPaymentConfirm(false);
+                  
+                  // Update local state
+                  setShellPlan(verifyData.plan || "pro");
+                  const updatedSession = { ...sessionData, plan: verifyData.plan || "pro" };
+                  setSessionData(updatedSession);
+                  localStorage.setItem("stockcerdas_session", JSON.stringify(updatedSession));
+                } else {
+                  toast.info(verifyData.message || "Menunggu konfirmasi bank...");
+                }
+              } catch (e) {
+                console.error(e);
+                toast.error("Gagal sinkronisasi data dengan server.");
+              }
+            },
+            onPending: function (result: any) {
+              toast.info("Menunggu penyelesaian pembayaran Anda.");
+            },
+            onError: function (result: any) {
+              toast.error("Pembayaran gagal. Silakan coba lagi.");
+            },
+            onClose: function () {
+              console.log("Popup Midtrans ditutup");
+            }
+          });
+        } else {
+          toast.error("Sistem pembayaran belum siap. Mohon tunggu atau refresh halaman.");
+        }
+      } else {
+        toast.error("Gagal memproses transaksi.");
+      }
+    } catch (e) {
+      console.error(e);
+      toast.error("Terjadi kesalahan pada sistem.");
+    } finally {
+      setIsProcessingPayment(false);
+    }
+  };
 
   return (
     <main className="min-h-screen bg-[#eef1f4] text-[#172033]">
@@ -184,11 +267,14 @@ export function DashboardShell({ role, view = "dashboard", action }: { role: Das
             setShowPaymentConfirm(false);
           }}
           onShowPayment={() => setShowPaymentConfirm(true)}
+          onConfirmPayment={handleConfirmPayment}
+          isProcessing={isProcessingPayment}
         />
       )}
     </main>
   );
 }
+
 
 function LoadingSpinner() {
   return <div className="flex justify-center p-8"><div className="h-8 w-8 animate-spin rounded-full border-4 border-[#0f8276] border-t-transparent"></div></div>;
@@ -1273,7 +1359,7 @@ function Panel({ title, action, actionHref, onActionClick, className = "", child
   );
 }
 
-function UpgradeModal({ showPaymentConfirm, onClose, onShowPayment }: { showPaymentConfirm: boolean; onClose: () => void; onShowPayment: () => void }) {
+function UpgradeModal({ showPaymentConfirm, onClose, onShowPayment, onConfirmPayment, isProcessing }: { showPaymentConfirm: boolean; onClose: () => void; onShowPayment: () => void; onConfirmPayment?: () => void; isProcessing?: boolean }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#172033]/40 px-4 backdrop-blur-sm">
       <div className="w-full max-w-[420px] rounded-2xl border border-[#d8dde5] bg-white p-6 shadow-[0_24px_70px_rgba(17,24,39,0.22)]">
@@ -1314,9 +1400,11 @@ function UpgradeModal({ showPaymentConfirm, onClose, onShowPayment }: { showPaym
             </ul>
             <button
               type="button"
-              className="mt-5 inline-flex h-10 w-full items-center justify-center rounded-lg bg-[#0f8276] px-4 text-sm font-extrabold text-white transition hover:bg-[#0b6f66]"
+              onClick={onConfirmPayment}
+              disabled={isProcessing}
+              className="mt-5 inline-flex h-10 w-full items-center justify-center rounded-lg bg-[#0f8276] px-4 text-sm font-extrabold text-white transition hover:bg-[#0b6f66] disabled:opacity-50"
             >
-              Konfirmasi Pembayaran
+              {isProcessing ? "Memproses..." : "Konfirmasi Pembayaran"}
             </button>
           </div>
         )}

@@ -16,6 +16,11 @@ const env = {
     user: process.env.DB_USER || "postgres",
     password: process.env.DB_PASSWORD || "postgres",
   },
+  midtrans: {
+    serverKey: process.env.MIDTRANS_SERVER_KEY || "SB-Mid-server-YOUR_SERVER_KEY",
+    clientKey: process.env.MIDTRANS_CLIENT_KEY || "SB-Mid-client-YOUR_CLIENT_KEY",
+    isProduction: process.env.MIDTRANS_IS_PRODUCTION === "true",
+  }
 };
 
 module.exports = { env };
