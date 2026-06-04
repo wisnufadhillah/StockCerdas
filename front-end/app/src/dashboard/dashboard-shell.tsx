@@ -7,6 +7,8 @@ import { useState, useEffect, FormEvent } from "react";
 import { LogoutButton } from "@/dashboard/logout-button";
 import { SessionProfile } from "@/dashboard/session-profile";
 import { downloadReportCsv } from "@/dashboard/report-export";
+import { getDeleteDialogContent } from "@/dashboard/dashboard-delete";
+import { shouldDeferUserAdminDataLoad } from "@/dashboard/dashboard-loading";
 import { saveSession } from "@/auth/session";
 import * as api from "@/lib/api";
 import { toast } from "sonner"; // Assuming sonner is used, if not we'll just alert
@@ -289,6 +291,7 @@ function UserAdminContent({ view }: { view: UserAdminView }) {
   const [stores, setStores] = useState<any[]>([]);
   const [categories, setCategories] = useState<any[]>([]);
   const [activeStoreId, setActiveStoreId] = useState<number | null>(null);
+  const [storesLoaded, setStoresLoaded] = useState(false);
 
   useEffect(() => {
     const savedStoreId = localStorage.getItem("stockcerdas_active_store");
@@ -317,30 +320,36 @@ function UserAdminContent({ view }: { view: UserAdminView }) {
 
   useEffect(() => {
     async function loadStores() {
-      if (tenantId) {
-        try {
-          const [storesRes, catRes] = await Promise.all([
-            api.getStores(tenantId),
-            api.getCategories(tenantId)
-          ]);
-          const storesData = storesRes.data || [];
-          setStores(storesData);
-          setCategories(catRes.data || []);
-          
-          let validStoreId = activeStoreId;
-          if (activeStoreId && !storesData.some((s: any) => s.id === activeStoreId)) {
-            validStoreId = null;
-          }
+      if (!tenantId) {
+        setStoresLoaded(false);
+        return;
+      }
 
-          if (storesData.length > 0 && !validStoreId) {
-            setActiveStoreId(storesData[0].id);
-            localStorage.setItem("stockcerdas_active_store", String(storesData[0].id));
-            localStorage.setItem("stockcerdas_active_store_name", storesData[0].store_name);
-            window.dispatchEvent(new Event("storeNameChanged"));
-          }
-        } catch (err) {
-          console.error(err);
+      setStoresLoaded(false);
+      try {
+        const [storesRes, catRes] = await Promise.all([
+          api.getStores(tenantId),
+          api.getCategories(tenantId)
+        ]);
+        const storesData = storesRes.data || [];
+        setStores(storesData);
+        setCategories(catRes.data || []);
+
+        let validStoreId = activeStoreId;
+        if (activeStoreId && !storesData.some((s: any) => s.id === activeStoreId)) {
+          validStoreId = null;
         }
+
+        if (storesData.length > 0 && !validStoreId) {
+          setActiveStoreId(storesData[0].id);
+          localStorage.setItem("stockcerdas_active_store", String(storesData[0].id));
+          localStorage.setItem("stockcerdas_active_store_name", storesData[0].store_name);
+          window.dispatchEvent(new Event("storeNameChanged"));
+        }
+      } catch (err) {
+        console.error(err);
+      } finally {
+        setStoresLoaded(true);
       }
     }
     loadStores();
@@ -348,17 +357,16 @@ function UserAdminContent({ view }: { view: UserAdminView }) {
 
   useEffect(() => {
     async function loadData() {
-      if (!tenantId) return; // wait for tenantId to load
+      if (shouldDeferUserAdminDataLoad({ tenantId, storesLoaded, activeStoreId, stores })) {
+        setLoading(true);
+        return;
+      }
+
       try {
         setLoading(true);
         const params: any = { tenant_id: tenantId };
         if (activeStoreId) {
-          // Hanya fetch menggunakan store_id jika store-nya benar-benar milik tenant ini
-          if (stores.some(s => s.id === activeStoreId)) {
-            params.store_id = activeStoreId;
-          } else {
-            return; // Tunggu effect loadStores menyelesaikan perbaikan activeStoreId
-          }
+          params.store_id = activeStoreId;
         }
         
         const [prodRes, transRes, predRes] = await Promise.all([
@@ -377,7 +385,7 @@ function UserAdminContent({ view }: { view: UserAdminView }) {
       }
     }
     loadData();
-  }, [activeStoreId, tenantId, stores]);
+  }, [activeStoreId, tenantId, stores, storesLoaded]);
 
   if (loading) return <LoadingSpinner />;
 
@@ -862,6 +870,7 @@ function ActionPage({ role, view, action }: { role: DashboardRole; view: Dashboa
   const [plan, setPlan] = useState<string>("free");
   const [account, setAccount] = useState<any>(null);
   const [profilePreview, setProfilePreview] = useState<string>("");
+  const [showDeleteDialog, setShowDeleteDialog] = useState(false);
 
   useEffect(() => {
     const sessionStr = localStorage.getItem("stockcerdas_session");
@@ -1048,6 +1057,7 @@ function ActionPage({ role, view, action }: { role: DashboardRole; view: Dashboa
 
   const handleDelete = async () => {
     try {
+      setIsSubmitting(true);
       if (view === "inventaris") await api.deleteProduct(id!);
       else if (view === "transaksi") await api.deleteTransaction(id!);
       else if (view === "kategori") await api.deleteCategory(id!);
@@ -1056,6 +1066,7 @@ function ActionPage({ role, view, action }: { role: DashboardRole; view: Dashboa
       router.refresh();
     } catch (err: any) {
       setError(err.message);
+      setIsSubmitting(false);
     }
   };
 
@@ -1090,6 +1101,8 @@ function ActionPage({ role, view, action }: { role: DashboardRole; view: Dashboa
   }
 
   if (action === "hapus") {
+    const deleteDialog = getDeleteDialogContent(String(view));
+
     return (
       <Panel title={`Hapus ${view}`} action="Kembali" actionHref={backHref}>
         <div className="rounded-lg border border-[#f0a8a8] bg-[#fff1f1] p-5">
@@ -1097,11 +1110,47 @@ function ActionPage({ role, view, action }: { role: DashboardRole; view: Dashboa
           {error && <div className="mt-2 text-sm text-red-700">{error}</div>}
           <div className="mt-5 flex flex-wrap gap-3">
           <Link href={backHref} className={`rounded-lg border border-[#cfd6df] bg-white px-4 py-2 font-extrabold text-[#334155] ${isSubmitting ? 'opacity-50 pointer-events-none' : ''}`}>Batal</Link>
-          <button onClick={handleDelete} disabled={isSubmitting} className={`rounded-lg bg-[#b42318] px-4 py-2 font-extrabold text-white transition ${isSubmitting ? 'opacity-50 cursor-not-allowed' : ''}`}>
+          <button onClick={() => setShowDeleteDialog(true)} disabled={isSubmitting} className={`rounded-lg bg-[#b42318] px-4 py-2 font-extrabold text-white transition ${isSubmitting ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:bg-[#8f1c14]'}`}>
             {isSubmitting ? 'Menghapus...' : 'Hapus'}
           </button>
           </div>
         </div>
+        {showDeleteDialog && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#172033]/60 px-4">
+            <div className="w-full max-w-md rounded-2xl border border-[#e0e5ec] bg-white p-6 shadow-[0_24px_60px_rgba(23,32,51,0.28)]">
+              <div className="flex items-start gap-4">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#fff1f1] text-[#b42318]">
+                  <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" />
+                  </svg>
+                </div>
+                <div className="min-w-0 flex-1">
+                  <h3 className="text-xl font-extrabold text-[#172033]">{deleteDialog.title}</h3>
+                  <p className="mt-2 text-sm font-medium leading-6 text-[#526072]">{deleteDialog.description}</p>
+                </div>
+              </div>
+              {error && <div className="mt-4 rounded-lg bg-[#fff1f1] px-4 py-3 text-sm font-bold text-[#b42318]">{error}</div>}
+              <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+                <button
+                  type="button"
+                  onClick={() => setShowDeleteDialog(false)}
+                  disabled={isSubmitting}
+                  className={`rounded-lg border border-[#cfd6df] bg-white px-4 py-2 font-extrabold text-[#334155] transition hover:bg-[#f8fafb] ${isSubmitting ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}
+                >
+                  {deleteDialog.cancelLabel}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDelete}
+                  disabled={isSubmitting}
+                  className={`rounded-lg bg-[#b42318] px-4 py-2 font-extrabold text-white transition ${isSubmitting ? 'cursor-not-allowed opacity-60' : 'cursor-pointer hover:bg-[#8f1c14]'}`}
+                >
+                  {isSubmitting ? 'Menghapus...' : deleteDialog.confirmLabel}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </Panel>
     );
   }

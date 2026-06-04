@@ -5,6 +5,7 @@ const {
   classifyServiceResult,
   getServiceFetchOptions,
   normalizeAuditLogRow,
+  fetchAuditLogs,
   isServiceHttpStatusReachable,
   resolveServiceUrl,
   getServiceTimeoutMs,
@@ -60,6 +61,20 @@ test("resolveServiceUrl resolves local API paths to backend health URLs", () => 
     resolveServiceUrl({ service_type: "worker", endpoint: "/api/import/health" }, { port: 5000 }),
     "http://localhost:5000/api/import/health"
   );
+});
+
+test("fetchAuditLogs returns empty logs when audit table is missing", async () => {
+  const pool = {
+    query: async () => {
+      const error = new Error('relation "audit_logs" does not exist');
+      error.code = "42P01";
+      throw error;
+    },
+  };
+
+  const logs = await fetchAuditLogs(pool);
+
+  assert.deepEqual(logs, []);
 });
 
 test("getServiceTimeoutMs gives Streamlit Cloud enough time to wake up", () => {
