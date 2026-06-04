@@ -20,6 +20,16 @@ Proyek ini dibangun sebagai bagian dari Capstone Project / submission Dicoding d
 
 ---
 
+## 🔗 Tautan Penting (URL Deploy & Mockup)
+
+- **Mockup UI (Figma):** [Desain Figma StockCerdas](https://www.figma.com/design/NOv8BafjXCZnoHCRvAdWE0/StockCerdas?node-id=0-1&t=hy4H6o2oQLhG1qYl-1)
+- **Frontend (Aplikasi Web):** [https://stock-cerdas.vercel.app](https://stock-cerdas.vercel.app)
+- **Dashboard Streamlit (Data Science):** [https://stockcerdas.streamlit.app](https://stockcerdas.streamlit.app)
+- **Backend API (Node.js):** [https://stockcerdas-production-a140.up.railway.app/reference#description/introduction](https://stockcerdas-production-a140.up.railway.app/reference#description/introduction)
+- **AI Inference API (FastAPI):** [https://stockcerdas-production.up.railway.app/docs](https://stockcerdas-production.up.railway.app/docs)
+
+---
+
 ## 🏗️ Struktur Proyek (Folder Architecture)
 
 Proyek ini dipisahkan menjadi beberapa _micro-monorepo_ (beberapa layanan dalam satu repositori) agar mudah dikelola:
