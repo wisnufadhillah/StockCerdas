@@ -1,34 +1,22 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState, useEffect, FormEvent } from "react";
+import { useState, useEffect, useRef, FormEvent } from "react";
 import { LogoutButton } from "@/dashboard/logout-button";
 import { SessionProfile } from "@/dashboard/session-profile";
 import { downloadReportCsv } from "@/dashboard/report-export";
 import { getDeleteDialogContent } from "@/dashboard/dashboard-delete";
-import { shouldDeferUserAdminDataLoad } from "@/dashboard/dashboard-loading";
+import { canLoadUserAdminData, getUserAdminDataLoadKey } from "@/dashboard/dashboard-loading";
 import { saveSession } from "@/auth/session";
 import * as api from "@/lib/api";
 import { toast } from "sonner"; // Assuming sonner is used, if not we'll just alert
 
-import {
-  Chart as ChartJS,
-  CategoryScale,
-  LinearScale,
-  PointElement,
-  LineElement,
-  BarElement,
-  ArcElement,
-  Title,
-  Tooltip,
-  Legend,
-  Filler,
-} from "chart.js";
-import { Line, Doughnut, Bar } from "react-chartjs-2";
-
-ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, BarElement, ArcElement, Title, Tooltip, Legend, Filler);
+const ReportCharts = dynamic(() => import("@/dashboard/report-charts"), {
+  loading: () => <div className="p-4 text-sm font-semibold text-[#657181]">Memuat grafik...</div>,
+});
 
 export type DashboardRole = "useradmin" | "superadmin";
 export type UserAdminView =
@@ -305,6 +293,8 @@ function UserAdminContent({ view }: { view: UserAdminView }) {
   const [account, setAccount] = useState<any>(null);
   const [showUpgradePrompt, setShowUpgradePrompt] = useState(false);
   const [showPaymentConfirm, setShowPaymentConfirm] = useState(false);
+  const pendingDataLoadKeyRef = useRef<string | null>(null);
+  const completedDataLoadKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     const sessionStr = localStorage.getItem("stockcerdas_session");
@@ -357,18 +347,26 @@ function UserAdminContent({ view }: { view: UserAdminView }) {
 
   useEffect(() => {
     async function loadData() {
-      if (shouldDeferUserAdminDataLoad({ tenantId, storesLoaded, activeStoreId, stores })) {
+      if (!canLoadUserAdminData({ tenantId, storesLoaded, activeStoreId, stores })) {
         setLoading(true);
         return;
       }
 
       try {
+        const dataLoadKey = getUserAdminDataLoadKey({ tenantId, activeStoreId });
+        if (pendingDataLoadKeyRef.current === dataLoadKey) return;
+        if (completedDataLoadKeyRef.current === dataLoadKey) {
+          setLoading(false);
+          return;
+        }
+
         setLoading(true);
+        pendingDataLoadKeyRef.current = dataLoadKey;
         const params: any = { tenant_id: tenantId };
         if (activeStoreId) {
           params.store_id = activeStoreId;
         }
-        
+
         const [prodRes, transRes, predRes] = await Promise.all([
           api.getProducts(params),
           api.getTransactions(params),
@@ -378,9 +376,11 @@ function UserAdminContent({ view }: { view: UserAdminView }) {
         setProducts(prodRes.data || []);
         setTransactions(transRes.data || []);
         setPredictions(predRes.data || []);
+        completedDataLoadKeyRef.current = dataLoadKey;
       } catch (err) {
         console.error(err);
       } finally {
+        pendingDataLoadKeyRef.current = null;
         setLoading(false);
       }
     }
@@ -532,56 +532,15 @@ function UserAdminContent({ view }: { view: UserAdminView }) {
     );
   }
   if (view === "laporan") {
-    const groupedTx = transactions.reduce((acc: any, t: any) => {
-      const date = new Date(t.transaction_date).toLocaleDateString("id-ID");
-      acc[date] = (acc[date] || 0) + Number(t.quantity);
-      return acc;
-    }, {});
-    
-    const txDates = Object.keys(groupedTx).slice(-7);
-    const txQuantities = txDates.map(d => groupedTx[d]);
-
-    const lineData = {
-      labels: txDates.length ? txDates : ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"],
-      datasets: [
-        {
-          label: "Volume Transaksi",
-          data: txQuantities.length ? txQuantities : [12, 19, 3, 5, 2, 3, 9],
-          borderColor: "#0f8276",
-          backgroundColor: "rgba(15, 130, 118, 0.2)",
-          tension: 0.4,
-          fill: true
-        }
-      ]
-    };
-    
-    const categories: Record<string, number> = {};
-    products.forEach(p => { categories[p.category || "Lainnya"] = (categories[p.category || "Lainnya"] || 0) + p.current_stock; });
-    
-    const doughnutData = {
-      labels: Object.keys(categories).length ? Object.keys(categories) : ["Minuman", "Snack", "Bahan Pokok"],
-      datasets: [
-        {
-          data: Object.keys(categories).length ? Object.values(categories) : [300, 50, 100],
-          backgroundColor: ["#0f8276", "#f0cf8a", "#a8c7f0", "#f0a8a8", "#a7d8cf"],
-          borderWidth: 0,
-        }
-      ]
-    };
-
     return (
       <div className="grid gap-6">
         <StoreSelector />
         <div className="grid gap-6 xl:grid-cols-[1.2fr_0.8fr]">
           <Panel title="Statistik Transaksi" action="Export laporan" onActionClick={() => downloadReportCsv({ products, transactions })}>
-             <div className="p-4 h-[300px] flex items-center justify-center">
-               <Line data={lineData} options={{ responsive: true, maintainAspectRatio: false }} />
-             </div>
+             <ReportCharts type="line" products={products} transactions={transactions} />
           </Panel>
           <Panel title="Proporsi Stok Kategori">
-             <div className="p-4 h-[300px] flex items-center justify-center">
-               <Doughnut data={doughnutData} options={{ responsive: true, maintainAspectRatio: false }} />
-             </div>
+             <ReportCharts type="doughnut" products={products} transactions={transactions} />
           </Panel>
         </div>
       </div>

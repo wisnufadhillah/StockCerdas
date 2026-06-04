@@ -1,7 +1,39 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { shouldDeferUserAdminDataLoad } from "../app/src/dashboard/dashboard-loading.ts";
+import { canLoadUserAdminData, getUserAdminDataLoadKey, shouldDeferUserAdminDataLoad } from "../app/src/dashboard/dashboard-loading.ts";
+
+test("allows initial data load with a saved active store before stores finish loading", () => {
+  assert.equal(
+    canLoadUserAdminData({
+      tenantId: 1,
+      storesLoaded: false,
+      activeStoreId: 10,
+      stores: [],
+    }),
+    true,
+  );
+});
+
+test("does not allow initial data load without tenant", () => {
+  assert.equal(
+    canLoadUserAdminData({
+      tenantId: null,
+      storesLoaded: false,
+      activeStoreId: 10,
+      stores: [],
+    }),
+    false,
+  );
+});
+
+test("builds stable data load key from tenant and active store", () => {
+  assert.equal(getUserAdminDataLoadKey({ tenantId: 1, activeStoreId: 10 }), "tenant:1|store:10");
+});
+
+test("builds stable data load key when no active store exists", () => {
+  assert.equal(getUserAdminDataLoadKey({ tenantId: 1, activeStoreId: null }), "tenant:1|store:all");
+});
 
 test("defers user admin data load until stores finish loading", () => {
   assert.equal(
