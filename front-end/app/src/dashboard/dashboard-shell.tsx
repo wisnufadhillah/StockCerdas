@@ -1,34 +1,22 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState, useEffect, FormEvent } from "react";
+import { useState, useEffect, useRef, FormEvent } from "react";
 import { LogoutButton } from "@/dashboard/logout-button";
 import { SessionProfile } from "@/dashboard/session-profile";
 import { downloadReportCsv } from "@/dashboard/report-export";
 import { getDeleteDialogContent } from "@/dashboard/dashboard-delete";
-import { shouldDeferUserAdminDataLoad } from "@/dashboard/dashboard-loading";
+import { canLoadUserAdminData, getUserAdminDataLoadKey } from "@/dashboard/dashboard-loading";
 import { saveSession } from "@/auth/session";
 import * as api from "@/lib/api";
 import { toast } from "sonner"; // Assuming sonner is used, if not we'll just alert
 
-import {
-  Chart as ChartJS,
-  CategoryScale,
-  LinearScale,
-  PointElement,
-  LineElement,
-  BarElement,
-  ArcElement,
-  Title,
-  Tooltip,
-  Legend,
-  Filler,
-} from "chart.js";
-import { Line, Doughnut, Bar } from "react-chartjs-2";
-
-ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, BarElement, ArcElement, Title, Tooltip, Legend, Filler);
+const ReportCharts = dynamic(() => import("@/dashboard/report-charts"), {
+  loading: () => <div className="p-4 text-sm font-semibold text-[#657181]">Memuat grafik...</div>,
+});
 
 export type DashboardRole = "useradmin" | "superadmin";
 export type UserAdminView =
@@ -201,8 +189,8 @@ export function DashboardShell({ role, view = "dashboard", action }: { role: Das
   };
 
   return (
-    <main className="min-h-screen bg-[#eef1f4] text-[#172033]">
-      <div className="flex min-h-screen w-full">
+    <main className="min-h-screen overflow-x-hidden bg-[#eef1f4] text-[#172033]">
+      <div className="flex min-h-screen w-full min-w-0">
         <aside className="hidden w-[260px] shrink-0 border-r border-[#d5dbe3] bg-white px-5 py-6 lg:block">
           <div>
             <Image src="/assets/logo-text.svg" alt="Logo StokCerdas" width={190} height={40} priority className="h-auto w-[170px]" />
@@ -218,7 +206,7 @@ export function DashboardShell({ role, view = "dashboard", action }: { role: Das
             <LogoutButton />
           </div>
         </aside>
-        <section className="flex min-w-0 flex-1 flex-col">
+        <section className="flex min-w-0 max-w-full flex-1 flex-col overflow-x-hidden">
           <header className="sticky top-0 z-20 border-b border-[#d5dbe3] bg-white/95 px-4 py-4 backdrop-blur sm:px-6 lg:px-8">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
@@ -252,7 +240,7 @@ export function DashboardShell({ role, view = "dashboard", action }: { role: Das
               ))}
             </nav>
           </header>
-          <div className="w-full px-4 pb-12 pt-6 sm:px-6 lg:px-8">
+          <div className="w-full min-w-0 max-w-full overflow-x-hidden px-4 pb-12 pt-6 sm:px-6 lg:px-8">
             {action ? (
               <ActionPage role={role} view={view} action={action} />
             ) : isSuperAdmin ? (
@@ -305,6 +293,8 @@ function UserAdminContent({ view }: { view: UserAdminView }) {
   const [account, setAccount] = useState<any>(null);
   const [showUpgradePrompt, setShowUpgradePrompt] = useState(false);
   const [showPaymentConfirm, setShowPaymentConfirm] = useState(false);
+  const pendingDataLoadKeyRef = useRef<string | null>(null);
+  const completedDataLoadKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     const sessionStr = localStorage.getItem("stockcerdas_session");
@@ -357,18 +347,26 @@ function UserAdminContent({ view }: { view: UserAdminView }) {
 
   useEffect(() => {
     async function loadData() {
-      if (shouldDeferUserAdminDataLoad({ tenantId, storesLoaded, activeStoreId, stores })) {
+      if (!canLoadUserAdminData({ tenantId, storesLoaded, activeStoreId, stores })) {
         setLoading(true);
         return;
       }
 
       try {
+        const dataLoadKey = getUserAdminDataLoadKey({ tenantId, activeStoreId });
+        if (pendingDataLoadKeyRef.current === dataLoadKey) return;
+        if (completedDataLoadKeyRef.current === dataLoadKey) {
+          setLoading(false);
+          return;
+        }
+
         setLoading(true);
+        pendingDataLoadKeyRef.current = dataLoadKey;
         const params: any = { tenant_id: tenantId };
         if (activeStoreId) {
           params.store_id = activeStoreId;
         }
-        
+
         const [prodRes, transRes, predRes] = await Promise.all([
           api.getProducts(params),
           api.getTransactions(params),
@@ -378,9 +376,11 @@ function UserAdminContent({ view }: { view: UserAdminView }) {
         setProducts(prodRes.data || []);
         setTransactions(transRes.data || []);
         setPredictions(predRes.data || []);
+        completedDataLoadKeyRef.current = dataLoadKey;
       } catch (err) {
         console.error(err);
       } finally {
+        pendingDataLoadKeyRef.current = null;
         setLoading(false);
       }
     }
@@ -402,15 +402,15 @@ function UserAdminContent({ view }: { view: UserAdminView }) {
   ];
 
   const StoreSelector = () => (
-    <div className="mb-6 flex items-center justify-between rounded-lg bg-white p-4 shadow-sm border border-[#eef1f4]">
-      <div className="flex items-center gap-3">
+    <div className="mb-6 flex min-w-0 items-center justify-between rounded-lg border border-[#eef1f4] bg-white p-4 shadow-sm">
+      <div className="flex min-w-0 items-center gap-3">
         <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#eef1f4] text-[#0f8276]">
           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" /></svg>
         </div>
-        <div>
+        <div className="min-w-0">
           <p className="text-xs font-bold text-[#657181] uppercase tracking-wider">Cabang Aktif</p>
-          <select 
-            className="mt-1 block w-full rounded-md border-gray-300 py-1 pl-0 pr-8 text-base font-extrabold text-[#172033] focus:border-[#0f8276] focus:outline-none focus:ring-[#0f8276] sm:text-sm bg-transparent"
+          <select
+            className="mt-1 block w-full min-w-0 rounded-md border-gray-300 bg-transparent py-1 pl-0 pr-8 text-base font-extrabold text-[#172033] focus:border-[#0f8276] focus:outline-none focus:ring-[#0f8276] sm:text-sm"
             value={activeStoreId || ""}
             onChange={(e) => {
               const val = Number(e.target.value);
@@ -434,7 +434,7 @@ function UserAdminContent({ view }: { view: UserAdminView }) {
   );
 
   if (view === "inventaris") return (
-    <div className="grid gap-6">
+    <div className="grid min-w-0 gap-6">
       <StoreSelector />
       <MetricGrid metrics={userMetrics.slice(0, 3)} />
       <Panel title="Daftar Produk" action="Tambah produk" actionHref={`/dashboard/useradmin/inventaris/tambah${activeStoreId ? `?store_id=${activeStoreId}` : ''}`}>
@@ -443,7 +443,7 @@ function UserAdminContent({ view }: { view: UserAdminView }) {
     </div>
   );
   if (view === "transaksi") return (
-    <div className="grid gap-6">
+    <div className="grid min-w-0 gap-6">
       <StoreSelector />
       <Panel title="Riwayat Transaksi" action="Tambah transaksi" actionHref={`/dashboard/useradmin/transaksi/tambah${activeStoreId ? `?store_id=${activeStoreId}` : ''}`}>
         <TransactionList data={transactions} />
@@ -451,7 +451,7 @@ function UserAdminContent({ view }: { view: UserAdminView }) {
     </div>
   );
   if (view === "forecasting") return (
-    <div className="grid gap-6 xl:grid-cols-[0.85fr_1.15fr]">
+    <div className="grid min-w-0 gap-6 xl:grid-cols-[0.85fr_1.15fr]">
       <div className="col-span-full"><StoreSelector /></div>
       <Panel title="Jalankan Prediksi Baru" action="Buat Prediksi" actionHref={`/dashboard/useradmin/forecasting/tambah${activeStoreId ? `?store_id=${activeStoreId}` : ''}`}>
         <p className="text-sm text-[#657181]">
@@ -495,7 +495,7 @@ function UserAdminContent({ view }: { view: UserAdminView }) {
     };
 
     return (
-      <div className="grid gap-6 xl:grid-cols-[1fr_1fr]">
+      <div className="grid min-w-0 gap-6 xl:grid-cols-[1fr_1fr]">
         <div className="col-span-full"><StoreSelector /></div>
         <Panel title="Upload File Dataset">
           <form onSubmit={handleUpload} className="flex flex-col gap-4">
@@ -532,56 +532,15 @@ function UserAdminContent({ view }: { view: UserAdminView }) {
     );
   }
   if (view === "laporan") {
-    const groupedTx = transactions.reduce((acc: any, t: any) => {
-      const date = new Date(t.transaction_date).toLocaleDateString("id-ID");
-      acc[date] = (acc[date] || 0) + Number(t.quantity);
-      return acc;
-    }, {});
-    
-    const txDates = Object.keys(groupedTx).slice(-7);
-    const txQuantities = txDates.map(d => groupedTx[d]);
-
-    const lineData = {
-      labels: txDates.length ? txDates : ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"],
-      datasets: [
-        {
-          label: "Volume Transaksi",
-          data: txQuantities.length ? txQuantities : [12, 19, 3, 5, 2, 3, 9],
-          borderColor: "#0f8276",
-          backgroundColor: "rgba(15, 130, 118, 0.2)",
-          tension: 0.4,
-          fill: true
-        }
-      ]
-    };
-    
-    const categories: Record<string, number> = {};
-    products.forEach(p => { categories[p.category || "Lainnya"] = (categories[p.category || "Lainnya"] || 0) + p.current_stock; });
-    
-    const doughnutData = {
-      labels: Object.keys(categories).length ? Object.keys(categories) : ["Minuman", "Snack", "Bahan Pokok"],
-      datasets: [
-        {
-          data: Object.keys(categories).length ? Object.values(categories) : [300, 50, 100],
-          backgroundColor: ["#0f8276", "#f0cf8a", "#a8c7f0", "#f0a8a8", "#a7d8cf"],
-          borderWidth: 0,
-        }
-      ]
-    };
-
     return (
-      <div className="grid gap-6">
+      <div className="grid min-w-0 gap-6">
         <StoreSelector />
         <div className="grid gap-6 xl:grid-cols-[1.2fr_0.8fr]">
           <Panel title="Statistik Transaksi" action="Export laporan" onActionClick={() => downloadReportCsv({ products, transactions })}>
-             <div className="p-4 h-[300px] flex items-center justify-center">
-               <Line data={lineData} options={{ responsive: true, maintainAspectRatio: false }} />
-             </div>
+             <ReportCharts type="line" products={products} transactions={transactions} />
           </Panel>
           <Panel title="Proporsi Stok Kategori">
-             <div className="p-4 h-[300px] flex items-center justify-center">
-               <Doughnut data={doughnutData} options={{ responsive: true, maintainAspectRatio: false }} />
-             </div>
+             <ReportCharts type="doughnut" products={products} transactions={transactions} />
           </Panel>
         </div>
       </div>
@@ -590,7 +549,7 @@ function UserAdminContent({ view }: { view: UserAdminView }) {
   
   if (view === "kategori") {
     return (
-      <div className="grid gap-6">
+      <div className="grid min-w-0 gap-6">
         <Panel title="Manajemen Kategori Produk" action="Tambah Kategori" actionHref="/dashboard/useradmin/kategori/tambah">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm border-collapse">
@@ -629,7 +588,7 @@ function UserAdminContent({ view }: { view: UserAdminView }) {
   }
 
   if (view === "pengaturan") return (
-    <div className="grid gap-6">
+    <div className="grid min-w-0 gap-6">
       {showUpgradePrompt && (
         <UpgradeModal
           showPaymentConfirm={showPaymentConfirm}
@@ -640,7 +599,7 @@ function UserAdminContent({ view }: { view: UserAdminView }) {
           onShowPayment={() => setShowPaymentConfirm(true)}
         />
       )}
-      <div className="grid gap-6 xl:grid-cols-[1.1fr_0.9fr]">
+      <div className="grid min-w-0 gap-6 xl:grid-cols-[1.1fr_0.9fr]">
         <Panel title="Profil Akun" action="Edit profil" actionHref="/dashboard/useradmin/pengaturan/edit">
           <div className="flex flex-wrap items-start gap-4 rounded-xl border border-[#e0e5ec] bg-[#f8fafb] p-5">
             <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#0f8276] text-xl font-extrabold text-white shadow-[0_10px_24px_rgba(15,130,118,0.22)]">
@@ -722,7 +681,7 @@ function UserAdminContent({ view }: { view: UserAdminView }) {
   return (
     <>
       <MetricGrid metrics={userMetrics} />
-      <div className="mt-6 grid gap-6 xl:grid-cols-[1.5fr_1fr]">
+      <div className="mt-6 grid min-w-0 gap-6 xl:grid-cols-[1.5fr_1fr]">
         <Panel title="Transaksi Terbaru" action="Lihat semua" actionHref="/dashboard/useradmin/transaksi">
           <TransactionList data={transactions.slice(0, 4)} compact />
         </Panel>
@@ -802,7 +761,7 @@ function SuperAdminContent({ view }: { view: SuperAdminView }) {
   ];
 
   if (view === "pengguna") return (
-    <div className="grid gap-6">
+    <div className="grid min-w-0 gap-6">
       <MetricGrid metrics={platformMetrics.slice(0, 3)} />
       <Panel title="Daftar Akun UMKM" action="Tambah akun" actionHref="/dashboard/superadmin/pengguna/tambah">
         <TenantTable data={tenants} actionBase="/dashboard/superadmin/pengguna" />
@@ -810,7 +769,7 @@ function SuperAdminContent({ view }: { view: SuperAdminView }) {
     </div>
   );
   if (view === "monitoring") return (
-    <div className="grid gap-6 xl:grid-cols-[1fr_1fr]">
+    <div className="grid min-w-0 gap-6 xl:grid-cols-[1fr_1fr]">
       <Panel title="Status Service">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[#f8fafb] p-4">
           <p className="text-sm font-semibold text-[#657181]">Cek ulang API, service AI, dan worker yang terdaftar.</p>
@@ -832,7 +791,7 @@ function SuperAdminContent({ view }: { view: SuperAdminView }) {
     </div>
   );
   if (view === "pengaturan") return (
-    <div className="grid gap-6">
+    <div className="grid min-w-0 gap-6">
       <Panel title="Konfigurasi Global">
         <FeatureGrid items={[["Periode prediksi default", "7 hari"], ["Format import aktif", "CSV dan XLSX"]]} withActions />
       </Panel>
@@ -842,7 +801,7 @@ function SuperAdminContent({ view }: { view: SuperAdminView }) {
   return (
     <>
       <MetricGrid metrics={platformMetrics} />
-      <div className="mt-6 grid gap-6 xl:grid-cols-[1.35fr_1fr]">
+      <div className="mt-6 grid min-w-0 gap-6 xl:grid-cols-[1.35fr_1fr]">
         <Panel title="UMKM Terdaftar" action="Lihat akun" actionHref="/dashboard/superadmin/pengguna">
           <TenantTable data={tenants.slice(0, 4)} compact actionBase="/dashboard/superadmin/pengguna" />
         </Panel>
@@ -1378,9 +1337,9 @@ function resizeProfileImage(file: File) {
 
 function MetricGrid({ metrics }: { metrics: Metric[] }) {
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-4">
       {metrics.map((metric) => (
-        <article key={metric.label} className={`rounded-lg border p-5 ${toneStyles[metric.tone]}`}>
+        <article key={metric.label} className={`min-w-0 rounded-lg border p-5 ${toneStyles[metric.tone]}`}>
           <p className="text-sm font-bold opacity-80">{metric.label}</p>
           <p className="mt-3 text-3xl font-extrabold text-[#172033]">{metric.value}</p>
           <p className="mt-2 text-sm font-semibold opacity-90">{metric.helper}</p>
@@ -1392,7 +1351,7 @@ function MetricGrid({ metrics }: { metrics: Metric[] }) {
 
 function Panel({ title, action, actionHref, onActionClick, className = "", children }: { title: string; action?: string; actionHref?: string; onActionClick?: () => void; className?: string; children: React.ReactNode }) {
   return (
-    <section className={`rounded-lg border border-[#d8dde5] bg-white p-5 ${className}`}>
+    <section className={`min-w-0 rounded-lg border border-[#d8dde5] bg-white p-4 sm:p-5 ${className}`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-extrabold text-[#172033]">{title}</h2>
         {action && onActionClick ? (
@@ -1405,7 +1364,7 @@ function Panel({ title, action, actionHref, onActionClick, className = "", child
           </Link>
         ) : null}
       </div>
-      <div className="mt-4">{children}</div>
+      <div className="mt-4 min-w-0">{children}</div>
     </section>
   );
 }
@@ -1466,7 +1425,7 @@ function UpgradeModal({ showPaymentConfirm, onClose, onShowPayment, onConfirmPay
 
 function ProductTable({ data, compact = false, actionBase }: { data: any[]; compact?: boolean; actionBase?: string }) {
   return (
-    <div className="overflow-x-auto">
+    <div className="w-full max-w-full overflow-x-auto">
       <table className="w-full min-w-[940px] border-collapse text-left text-sm">
         <thead>
           <tr className="border-b border-[#e0e5ec] text-xs uppercase text-[#657181]">
@@ -1596,7 +1555,7 @@ function TransactionList({ data, compact = false }: { data: any[]; compact?: boo
 
 function TenantTable({ data, compact = false, actionBase }: { data: any[]; compact?: boolean; actionBase?: string }) {
   return (
-    <div className="overflow-x-auto">
+    <div className="w-full max-w-full overflow-x-auto">
       <table className="w-full min-w-[720px] border-collapse text-left text-sm">
         <thead>
           <tr className="border-b border-[#e0e5ec] text-xs uppercase text-[#657181]">
