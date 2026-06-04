@@ -3,10 +3,10 @@ const { env } = require("../config/env");
 const { recordAuditLog } = require("../services/audit-log-service");
 const {
   buildServiceCheckResult,
+  fetchAuditLogs,
   getServiceFetchOptions,
   getServiceTimeoutMs,
   isServiceHttpStatusReachable,
-  normalizeAuditLogRow,
   resolveServiceUrl,
 } = require("../services/system-monitoring-service");
 
@@ -141,16 +141,9 @@ async function refreshSystemServices(req, res) {
 }
 
 async function getAuditLogs(req, res) {
-  const result = await pool.query(
-    `SELECT al.id, al.action, al.entity_type, al.entity_id, al.metadata, al.created_at,
-            u.full_name AS actor_name, u.email AS actor_email
-     FROM audit_logs al
-     LEFT JOIN users u ON u.id = al.actor_user_id
-     ORDER BY al.created_at DESC
-     LIMIT 25`
-  );
+  const logs = await fetchAuditLogs(pool);
 
-  res.json({ status: "success", data: result.rows.map(normalizeAuditLogRow) });
+  res.json({ status: "success", data: logs });
 }
 
 module.exports = {
