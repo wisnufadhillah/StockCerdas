@@ -30,7 +30,18 @@ File CSV penuh di-ignore dari repository karena ukurannya besar. Jika CSV tidak 
 - Dashboard interaktif Streamlit.
 - Data dictionary.
 - Feature engineering.
+- A/B Testing melalui `python ab_testing.py`, yang menghasilkan `ab_testing_report.json`.
 - Koneksi ke AI: custom layer, custom loss, model export, inference API, TensorBoard logs, dan evaluation report.
+
+## A/B Testing
+
+Jalankan analisis opsional A/B Testing dari folder `data-science`:
+
+```bash
+python ab_testing.py
+```
+
+Script ini membandingkan nilai transaksi grup `Discount_Applied = Ya` dan `Tidak` menggunakan Welch independent two-sample t-test, lalu menyimpan ringkasan ke `ab_testing_report.json`.
 
 ## Catatan AI
 
