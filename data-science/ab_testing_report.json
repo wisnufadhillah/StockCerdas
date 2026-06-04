@@ -1,0 +1,16 @@
+{
+  "hypothesis": "Diskon meningkatkan rata-rata nilai transaksi dibanding transaksi tanpa diskon.",
+  "group_a": "no_discount",
+  "group_b": "discount",
+  "metric": "Estimated_Product_Price_IDR",
+  "method": "Welch independent two-sample t-test",
+  "alpha": 0.05,
+  "sample_size_group_a": 523825,
+  "sample_size_group_b": 524750,
+  "mean_group_a": 56038.20168949554,
+  "mean_group_b": 56674.938542162934,
+  "t_statistic": 1.790349827246756,
+  "p_value": 0.07339797914657377,
+  "is_significant": false,
+  "conclusion": "Belum ada bukti statistik yang cukup bahwa diskon mengubah rata-rata nilai transaksi."
+}

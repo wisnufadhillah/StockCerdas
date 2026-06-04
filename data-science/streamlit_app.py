@@ -270,5 +270,5 @@ with tab_dictionary:
     checklist_item("Dashboard Streamlit", True, "File ini adalah dashboard interaktif Streamlit untuk reviewer dan deployment.")
     checklist_item("Data Dictionary", True, "Tabel data dictionary tersedia pada tab ini.")
     checklist_item("Feature Engineering", True, "Output retail_feature_engineered.csv digunakan pada tab Restock Forecasting dan AI Checklist.")
-    checklist_item("A/B Testing", True, "T-Test dan ANOVA terdokumentasi pada notebook dan PDF laporan teknis.")
+    checklist_item("A/B Testing", True, "Script python ab_testing.py menjalankan Welch t-test dan menghasilkan ab_testing_report.json.")
     checklist_item("Laporan PDF", (BASE_DIR / "Laporan_Capstone_SmartInventory.pdf").exists(), "Laporan teknis komprehensif tersedia di folder data-science.")
