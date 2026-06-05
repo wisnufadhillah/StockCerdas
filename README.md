@@ -55,8 +55,6 @@ StockSmart/
 ├── 📊 data-science/      # Dataset mentah & Eksperimen Model (Jupyter Notebooks)
 │   ├── Terbaru(fix).ipynb # Notebook eksperimen pemodelan data & training model
 │   └── *.csv             # Dataset yang digunakan untuk melatih AI
-│
-└── 📄 PRD.md             # Product Requirements Document (Dokumen Spesifikasi)
 ```
 
 ---
